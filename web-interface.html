@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AFK Bot Control</title>
+    <style>
+        body { font-family: sans-serif; background-color: #2c2c2c; color: #f0f0f0; margin: 20px; }
+        .container { max-width: 650px; margin: auto; padding: 20px; background-color: #3a3a3a; border-radius: 8px; }
+        button, input[type="text"] { padding: 10px; margin: 5px; border: none; border-radius: 4px; cursor: pointer; }
+        button { background-color: #4CAF50; color: white; }
+        #restart { background-color: #f44336; }
+        #pause { background-color: #ff9800; }
+        input[type="text"] { background-color: #555; color: white; width: calc(100% - 130px); }
+        h2 { border-bottom: 2px solid #555; padding-bottom: 10px; }
+        #status { font-weight: bold; margin-bottom: 15px; font-size: 1.1em; }
+
+        /* Style cho các chỉ số */
+        #stats { 
+            display: flex; 
+            justify-content: space-between; 
+            flex-wrap: wrap; 
+            margin-bottom: 15px; 
+            padding: 10px; 
+            border: 1px solid #555; 
+            border-radius: 4px; 
+        }
+        #stats p { margin: 5px 0; font-weight: 500; min-width: 30%; }
+        #health-value { color: #f44336; font-weight: bold; }
+        #food-value { color: #ff9800; font-weight: bold; }
+        #position-value { color: #5B8DFF; font-weight: bold; }
+        #ping-value { color: #4CAF50; font-weight: bold; } /* STYLE MỚI */
+        #fps-value { color: #9C27B0; font-weight: bold; } /* STYLE MỚI */
+
+        #chat-window { height: 200px; overflow-y: auto; background-color: #1e1e1e; padding: 10px; border-radius: 4px; margin-bottom: 15px; }
+        .chat-msg { margin-bottom: 5px; font-size: 0.9em; line-height: 1.2;}
+        .user { color: #5B8DFF; }
+        .bot { color: #4CAF50; }
+        .system { color: #FF9800; font-style: italic; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>🤖 Quản Lý Minecraft Bot</h2>
+        <div id="status">Trạng thái: </div>
+
+        <h3>Chỉ số Hiện tại</h3>
+        <div id="stats">
+            <p>❤️ Máu: <span id="health-value">N/A</span></p>
+            <p>🍗 Đói: <span id="food-value">N/A</span></p>
+            <p>📍 Tọa độ: <span id="position-value">N/A</span></p>
+            <p>📡 Ping: <span id="ping-value">N/A</span></p>
+            <p>⚡ FPS: <span id="fps-value">N/A</span></p>
+        </div>
+
+        <h3>Lịch sử Chat (Cập nhật tự động)</h3>
+        <div id="chat-window"></div>
+
+        <h3>Điều khiển</h3>
+        <button id="restart" onclick="sendCommand('restart')">Khởi động lại Bot</button>
+        <button id="pause" onclick="sendCommand('pause')">Tạm dừng Bot</button>
+
+        <h3>Chat Thủ công</h3>
+        <form onsubmit="sendCommand('chat'); return false;">
+            <input type="text" id="message" placeholder="Nhập tin nhắn..." required>
+            <button type="submit">Gửi Chat</button>
+        </form>
+    </div>
+
+    <script>
+        const chatWindow = document.getElementById('chat-window');
+        const statusDiv = document.getElementById('status');
+        const healthValue = document.getElementById('health-value');
+        const foodValue = document.getElementById('food-value');
+        const positionValue = document.getElementById('position-value');
+        const pingValue = document.getElementById('ping-value');     // KHAI BÁO MỚI
+        const fpsValue = document.getElementById('fps-value');       // KHAI BÁO MỚI
+        let lastScrollHeight = 0;
+
+        function updateChat() {
+            // 1. Cập nhật trạng thái bot và các chỉ số (Máu, Đói, Tọa độ, Ping, FPS)
+            fetch('/status')
+            .then(response => response.json())
+            .then(data => {
+                statusDiv.innerHTML = 'Trạng thái: ' + data.status;
+
+                healthValue.textContent = data.health;
+                foodValue.textContent = data.food;
+                positionValue.textContent = data.position;
+                pingValue.textContent = data.ping;       // GÁN GIÁ TRỊ MỚI
+                fpsValue.textContent = data.fps;         // GÁN GIÁ TRỊ MỚI
+            })
+            .catch(error => console.error('Lỗi khi tải trạng thái/chỉ số:', error));
+
+            // 2. Cập nhật lịch sử chat
+            fetch('/chat-history')
+            .then(response => response.json())
+            .then(history => {
+                let htmlContent = '';
+                history.forEach(msg => {
+                    let content = '';
+                    if (msg.type === 'system') {
+                        content = `<span class="system">[${msg.timestamp} SYSTEM]: ${msg.message}</span>`;
+                    } else {
+                        content = `[${msg.timestamp}] <span class="${msg.type}">${msg.username}</span>: ${msg.message}`;
+                    }
+                    htmlContent += `<div class="chat-msg">${content}</div>`;
+                });
+
+                chatWindow.innerHTML = htmlContent;
+
+                // Tự động cuộn xuống dưới cùng
+                const isScrolledToBottom = chatWindow.scrollHeight - chatWindow.clientHeight <= chatWindow.scrollTop + 1;
+
+                if (chatWindow.scrollHeight > lastScrollHeight || isScrolledToBottom) {
+                    chatWindow.scrollTop = chatWindow.scrollHeight;
+                }
+                lastScrollHeight = chatWindow.scrollHeight;
+            })
+            .catch(error => console.error('Lỗi khi tải lịch sử chat:', error));
+        }
+
+        updateChat();
+        setInterval(updateChat, 2000); 
+
+        function sendCommand(command) {
+            let message = '';
+            if (command === 'chat') {
+                message = document.getElementById('message').value;
+                if (!message) {
+                    alert('Vui lòng nhập tin nhắn để chat.');
+                    return;
+                }
+                document.getElementById('message').value = ''; 
+            }
+
+            fetch('/command', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ command: command, message: message })
+            })
+            .then(response => response.json())
+            .then(data => {
+                console.log('Server response:', data);
+                updateChat(); 
+
+                if (command !== 'chat') {
+                    window.location.reload(); 
+                }
+            })
+            .catch(error => {
+                alert('Lỗi khi gửi lệnh: ' + error);
+                console.error('Error:', error);
+            });
+        }
+    </script>
+</body>
+</html>
